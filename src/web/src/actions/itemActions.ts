@@ -1,5 +1,5 @@
 import { Dispatch } from "react";
-import { TodoItem } from "../models";
+import { TodoItem, SubTask } from "../models";
 import { ItemService } from "../services/itemService";
 import { ActionTypes } from "./common";
 import config from "../config"
@@ -15,6 +15,9 @@ export interface ItemActions {
     load(listId: string, id: string): Promise<TodoItem>
     save(listId: string, Item: TodoItem): Promise<TodoItem>
     remove(listId: string, Item: TodoItem): Promise<void>
+    createSubTask(listId: string, itemId: string, subTask: { name: string; completed?: boolean }): Promise<TodoItem>
+    updateSubTask(listId: string, itemId: string, subTaskId: string, subTask: { name?: string; completed?: boolean }): Promise<TodoItem>
+    deleteSubTask(listId: string, itemId: string, subTaskId: string): Promise<TodoItem>
 }
 
 export const list = (listId: string, options?: QueryOptions): ActionMethod<TodoItem[]> => async (dispatch: Dispatch<ListItemsAction>) => {
@@ -56,6 +59,33 @@ export const remove = (listId: string, item: TodoItem): ActionMethod<void> => as
         await itemService.delete(item.id);
         dispatch(deleteItemAction(item.id));
     }
+}
+
+export const createSubTask = (listId: string, itemId: string, subTask: { name: string; completed?: boolean }): ActionMethod<TodoItem> => async (dispatch: Dispatch<SaveItemAction>) => {
+    const itemService = new ItemService(config.api.baseUrl, `/lists/${listId}/items`);
+    const newItem = await itemService.createSubTask(itemId, subTask);
+
+    dispatch(saveItemAction(newItem));
+
+    return newItem;
+}
+
+export const updateSubTask = (listId: string, itemId: string, subTaskId: string, subTask: { name?: string; completed?: boolean }): ActionMethod<TodoItem> => async (dispatch: Dispatch<SaveItemAction>) => {
+    const itemService = new ItemService(config.api.baseUrl, `/lists/${listId}/items`);
+    const newItem = await itemService.updateSubTask(itemId, subTaskId, subTask);
+
+    dispatch(saveItemAction(newItem));
+
+    return newItem;
+}
+
+export const deleteSubTask = (listId: string, itemId: string, subTaskId: string): ActionMethod<TodoItem> => async (dispatch: Dispatch<SaveItemAction>) => {
+    const itemService = new ItemService(config.api.baseUrl, `/lists/${listId}/items`);
+    const newItem = await itemService.deleteSubTask(itemId, subTaskId);
+
+    dispatch(saveItemAction(newItem));
+
+    return newItem;
 }
 
 export interface ListItemsAction extends PayloadAction<string, TodoItem[]> {

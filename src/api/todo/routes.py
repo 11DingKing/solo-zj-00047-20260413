@@ -8,8 +8,34 @@ from fastapi import HTTPException, Response
 from starlette.requests import Request
 
 from .app import app
-from .models import (CreateUpdateTodoItem, CreateUpdateTodoList, TodoItem,
-                     TodoList, TodoState)
+from .models import (CreateUpdateTodoItem, CreateUpdateTodoList,
+                     CreateUpdateSubTask, SubTask, TodoItem, TodoList,
+                     TodoState)
+
+MAX_SUBTASKS = 10
+
+
+def calculate_parent_state(item: TodoItem) -> TodoState:
+    if not item.subTasks:
+        return item.state or TodoState.TODO
+    
+    all_completed = all(st.completed for st in item.subTasks)
+    any_incomplete = any(not st.completed for st in item.subTasks)
+    
+    if all_completed:
+        return TodoState.DONE
+    elif any_incomplete:
+        return TodoState.INPROGRESS
+    return TodoState.TODO
+
+
+def update_parent_state_based_on_subtasks(item: TodoItem) -> None:
+    if item.subTasks:
+        item.state = calculate_parent_state(item)
+        if item.state == TodoState.DONE:
+            item.completedDate = datetime.utcnow()
+        else:
+            item.completedDate = None
 
 
 @app.get("/lists", response_model=List[TodoList], response_model_by_alias=False)
@@ -82,7 +108,7 @@ async def create_list_item(
     """
     Creates a new Todo item within a list
     """
-    item = TodoItem(listId=list_id, **body.dict(), createdDate=datetime.utcnow())
+    item = TodoItem(listId=list_id, **body.dict(), createdDate=datetime.utcnow(), subTasks=[])
     response.headers["Location"] = urljoin(str(request.base_url), "lists/{0}/items/{1}".format(str(list_id), str(item.id)))
     return await item.save()
 
@@ -175,7 +201,22 @@ async def update_list_item(
     item = await TodoItem.find_one(TodoItem.listId == list_id, TodoItem.id == item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Todo item not found")
-    await item.update({"$set": body.dict(exclude_unset=True)})
+    
+    update_data = body.dict(exclude_unset=True)
+    
+    if item.subTasks and "state" in update_data:
+        new_state = update_data["state"]
+        if new_state == TodoState.DONE:
+            all_completed = all(st.completed for st in item.subTasks)
+            if not all_completed:
+                raise HTTPException(
+                    status_code=400, 
+                    detail="Cannot mark parent as done when there are incomplete subtasks"
+                )
+    
+    for key, value in update_data.items():
+        setattr(item, key, value)
+    
     item.updatedDate = datetime.utcnow()
     return await item.save()
 
@@ -191,3 +232,84 @@ async def delete_list_item(
     if not todo_item:
         raise HTTPException(status_code=404, detail="Todo item not found")
     await todo_item.delete()
+
+
+@app.post("/lists/{list_id}/items/{item_id}/subtasks", response_model=TodoItem, response_model_by_alias=False, status_code=201)
+async def create_subtask(
+    list_id: PydanticObjectId,
+    item_id: PydanticObjectId,
+    body: CreateUpdateSubTask,
+) -> TodoItem:
+    """
+    Creates a new subtask within a todo item
+    """
+    item = await TodoItem.find_one(TodoItem.listId == list_id, TodoItem.id == item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Todo item not found")
+    
+    if len(item.subTasks) >= MAX_SUBTASKS:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Maximum {MAX_SUBTASKS} subtasks allowed per todo item"
+        )
+    
+    subtask = SubTask(
+        name=body.name,
+        completed=body.completed or False,
+        createdDate=datetime.utcnow()
+    )
+    item.subTasks.append(subtask)
+    update_parent_state_based_on_subtasks(item)
+    item.updatedDate = datetime.utcnow()
+    return await item.save()
+
+
+@app.put("/lists/{list_id}/items/{item_id}/subtasks/{subtask_id}", response_model=TodoItem, response_model_by_alias=False)
+async def update_subtask(
+    list_id: PydanticObjectId,
+    item_id: PydanticObjectId,
+    subtask_id: str,
+    body: CreateUpdateSubTask,
+) -> TodoItem:
+    """
+    Updates a subtask within a todo item
+    """
+    item = await TodoItem.find_one(TodoItem.listId == list_id, TodoItem.id == item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Todo item not found")
+    
+    subtask_index = next((i for i, st in enumerate(item.subTasks) if st.id == subtask_id), None)
+    if subtask_index is None:
+        raise HTTPException(status_code=404, detail="Subtask not found")
+    
+    update_data = body.dict(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(item.subTasks[subtask_index], key, value)
+    
+    item.subTasks[subtask_index].updatedDate = datetime.utcnow()
+    update_parent_state_based_on_subtasks(item)
+    item.updatedDate = datetime.utcnow()
+    return await item.save()
+
+
+@app.delete("/lists/{list_id}/items/{item_id}/subtasks/{subtask_id}", response_model=TodoItem, response_model_by_alias=False)
+async def delete_subtask(
+    list_id: PydanticObjectId,
+    item_id: PydanticObjectId,
+    subtask_id: str,
+) -> TodoItem:
+    """
+    Deletes a subtask from a todo item
+    """
+    item = await TodoItem.find_one(TodoItem.listId == list_id, TodoItem.id == item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Todo item not found")
+    
+    subtask_index = next((i for i, st in enumerate(item.subTasks) if st.id == subtask_id), None)
+    if subtask_index is None:
+        raise HTTPException(status_code=404, detail="Subtask not found")
+    
+    item.subTasks.pop(subtask_index)
+    update_parent_state_based_on_subtasks(item)
+    item.updatedDate = datetime.utcnow()
+    return await item.save()

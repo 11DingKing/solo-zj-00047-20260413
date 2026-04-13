@@ -1,11 +1,12 @@
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import List, Optional
+from uuid import uuid4
 
 from azure.identity import DefaultAzureCredential
 from azure.keyvault.secrets import SecretClient
 from beanie import Document, PydanticObjectId
-from pydantic import BaseModel, BaseSettings
+from pydantic import BaseModel, BaseSettings, Field
 
 def keyvault_name_as_attr(name: str) -> str:
     return name.replace("-", "_").upper()
@@ -55,6 +56,14 @@ class TodoState(Enum):
     DONE = "done"
 
 
+class SubTask(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    name: str
+    completed: bool = False
+    createdDate: Optional[datetime] = None
+    updatedDate: Optional[datetime] = None
+
+
 class TodoItem(Document):
     listId: PydanticObjectId
     name: str
@@ -64,6 +73,7 @@ class TodoItem(Document):
     completedDate: Optional[datetime] = None
     createdDate: Optional[datetime] = None
     updatedDate: Optional[datetime] = None
+    subTasks: List[SubTask] = []
 
 
 class CreateUpdateTodoItem(BaseModel):
@@ -72,6 +82,11 @@ class CreateUpdateTodoItem(BaseModel):
     state: Optional[TodoState] = None
     dueDate: Optional[datetime] = None
     completedDate: Optional[datetime] = None
+
+
+class CreateUpdateSubTask(BaseModel):
+    name: str
+    completed: Optional[bool] = None
 
 
 __beanie_models__ = [TodoList, TodoItem]

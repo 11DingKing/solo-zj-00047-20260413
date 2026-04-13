@@ -4,6 +4,14 @@ export enum TodoItemState {
     Done = "done"
 }
 
+export interface SubTask {
+    id: string;
+    name: string;
+    completed: boolean;
+    createdDate?: Date;
+    updatedDate?: Date;
+}
+
 export interface TodoItem {
     id?: string
     listId: string
@@ -14,4 +22,5 @@ export interface TodoItem {
     completedDate?:Date
     createdDate?: Date
     updatedDate?: Date
+    subTasks?: SubTask[]
 }

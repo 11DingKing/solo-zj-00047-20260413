@@ -48,6 +48,24 @@ const Layout: FC = (): ReactElement => {
         }
     }
 
+    const onCreateSubTask = (itemId: string, subTask: { name: string; completed?: boolean }) => {
+        if (appContext.state.selectedList) {
+            actions.items.createSubTask(appContext.state.selectedList.id, itemId, subTask);
+        }
+    }
+
+    const onUpdateSubTask = (itemId: string, subTaskId: string, subTask: { name?: string; completed?: boolean }) => {
+        if (appContext.state.selectedList) {
+            actions.items.updateSubTask(appContext.state.selectedList.id, itemId, subTaskId, subTask);
+        }
+    }
+
+    const onDeleteSubTask = (itemId: string, subTaskId: string) => {
+        if (appContext.state.selectedList) {
+            actions.items.deleteSubTask(appContext.state.selectedList.id, itemId, subTaskId);
+        }
+    }
+
     return (
         <Stack styles={rootStackStyles}>
             <Stack.Item styles={headerStackStyles}>
@@ -72,7 +90,10 @@ const Layout: FC = (): ReactElement => {
                     <TodoItemDetailPane
                         item={appContext.state.selectedItem}
                         onEdit={onItemEdited}
-                        onCancel={onItemEditCancel} />
+                        onCancel={onItemEditCancel}
+                        onCreateSubTask={onCreateSubTask}
+                        onUpdateSubTask={onUpdateSubTask}
+                        onDeleteSubTask={onDeleteSubTask} />
                 </Stack.Item>
             </Stack>
         </Stack>
